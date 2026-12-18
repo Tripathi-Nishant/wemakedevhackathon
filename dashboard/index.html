@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tripwire Dashboard</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; background: #0f172a; color: #e2e8f0; }
+    h1 { margin-top: 0; }
+    .card { background: #1e293b; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+    input, select, textarea, button { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; padding: 8px; border-radius: 4px; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; font-weight: 600; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn { background: #334155; border-color: #334155; }
+    .tab-btn.active { background: #2563eb; border-color: #2563eb; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #334155; font-size: 14px; }
+    .status-ok { color: #4ade80; font-weight: 600; }
+    .status-drifted { color: #facc15; font-weight: 600; }
+    .status-rug_pull_suspected { color: #f87171; font-weight: 700; }
+    .hidden { display: none; }
+    textarea { width: 100%; height: 260px; font-family: monospace; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <h1>Tripwire</h1>
+  <div class="card">
+    <label>API URL: <input id="apiUrl" size="40" placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com" /></label>
+    <label>Org Key: <input id="apiKey" type="password" size="36" placeholder="x-api-key" /></label>
+    <button id="connectBtn">Connect</button>
+    <span id="connStatus"></span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="skills">Skills</button>
+    <button class="tab-btn" data-tab="events">Events</button>
+    <button class="tab-btn" data-tab="policy">Policy</button>
+  </div>
+
+  <div id="tab-skills" class="card">
+    <button id="refreshSkills">Refresh</button>
+    <table>
+      <thead><tr><th>Skill ID</th><th>Source URL</th><th>Pinned Hash</th><th>Last Checked</th><th>Status</th></tr></thead>
+      <tbody id="skillsBody"></tbody>
+    </table>
+  </div>
+
+  <div id="tab-events" class="card hidden">
+    <select id="filterType">
+      <option value="">All types</option>
+      <option value="scan">scan</option>
+      <option value="runtime_block">runtime_block</option>
+      <option value="drift">drift</option>
+      <option value="rug_pull">rug_pull</option>
+    </select>
+    <select id="filterSev">
+      <option value="">All severities</option>
+      <option value="critical">critical</option>
+      <option value="high">high</option>
+      <option value="medium">medium</option>
+      <option value="low">low</option>
+      <option value="info">info</option>
+    </select>
+    <button id="refreshEvents">Refresh</button>
+    <table>
+      <thead><tr><th>Time / ID</th><th>Type</th><th>Severity</th><th>Details</th></tr></thead>
+      <tbody id="eventsBody"></tbody>
+    </table>
+  </div>
+
+  <div id="tab-policy" class="card hidden">
+    <textarea id="policyText"></textarea><br /><br />
+    <button id="savePolicy">Save Policy</button>
+    <span id="policyStatus"></span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
