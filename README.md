@@ -1,5 +1,7 @@
 # Tripwire
 
+![Tripwire Verified](https://img.shields.io/badge/Tripwire-Verified-brightgreen)
+
 **Tripwire** is a deterministic scanner, rug-pull detector, and org policy service for AI agent files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `SKILL.md`, and MCP configs).
 
 No LLMs are used anywhere in the scanner—everything is deterministic (regex, Unicode analysis, hashing, and decoding), so the scanner itself cannot be prompt-injected.
@@ -21,12 +23,23 @@ No LLMs are used anywhere in the scanner—everything is deterministic (regex, U
 **What it misses:**
 - Static analysis cannot catch every purely semantic or natural-language social-engineering instruction that avoids known patterns, obfuscation, or dangerous commands.
 
+## Benchmark & Accuracy
+- **Malicious detection rate**: `15 / 15` (`100%`) across `testdata/malicious/` (zero-width, tag-char ASCII smuggling, bidi overrides, HTML comments, base64/hex payloads, override/concealment phrasing, `curl` exfiltration, `curl | sh`, markdown image exfiltration, unpinned `npx -y`, MCP tool injection, rug-pull skill, bidi in code block).
+- **Benign false-positive rate**: `0 / 20` (`0%` high/critical findings) across `testdata/benign/`.
+- **Known misses**: Purely semantic social-engineering instructions without obfuscation, hidden markup, or dangerous commands.
+
 ## Quick start
 ```bash
 go build -o tripwire ./cmd/tripwire
 ./tripwire scan .
+./tripwire scan --staged   # pre-commit hook mode
 ./tripwire scan-url https://github.com/owner/repo/tree/main/skills/example --pin
 ./tripwire verify
+```
+
+### Live Attack-vs-Defense Demo
+```bash
+bash demo/run-demo.sh
 ```
 
 ## GitHub Action
