@@ -52,6 +52,8 @@ func main() {
 		code = runFix(args)
 	case "score":
 		code = runScore(args)
+	case "install":
+		code = runInstall(args)
 	case "-h", "--help", "help":
 		usage()
 		code = 0
@@ -599,5 +601,46 @@ func runScore(args []string) int {
 	fmt.Printf("High           : %d\n", sum.High)
 	fmt.Printf("Medium         : %d\n", sum.Medium)
 	fmt.Printf("Low            : %d\n", sum.Low)
+	return 0
+}
+
+func runInstall(args []string) int {
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "usage: tripwire install <url>")
+		return 2
+	}
+	rawURL := args[0]
+	name := filepath.Base(strings.TrimRight(rawURL, "/"))
+	if name == "" || name == "." {
+		name = "installed-skill"
+	}
+	dest := filepath.Join(".claude", "skills", name)
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "mkdir error: %v\n", err)
+		return 2
+	}
+	if err := fetch.FetchToDir(rawURL, dest); err != nil {
+		_ = os.RemoveAll(dest)
+		fmt.Fprintf(os.Stderr, "fetch error: %v\n", err)
+		return 2
+	}
+	findings, _, err := scan.ScanPaths([]string{dest}, "")
+	if err != nil {
+		_ = os.RemoveAll(dest)
+		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
+		return 2
+	}
+	for _, f := range findings {
+		if scan.SeverityAtOrAbove(f.Severity, scan.SeverityHigh) {
+			_ = os.RemoveAll(dest)
+			fmt.Fprintf(os.Stderr, "BLOCKED install (%s): %s - %s\n", f.RuleID, f.File, f.Message)
+			return 1
+		}
+	}
+	if err := pinTarget(filepath.ToSlash(dest), dest, rawURL, findings); err != nil {
+		fmt.Fprintf(os.Stderr, "pin error: %v\n", err)
+		return 2
+	}
+	fmt.Printf("Installed and pinned %s -> %s\n", rawURL, dest)
 	return 0
 }
