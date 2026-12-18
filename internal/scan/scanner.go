@@ -2,7 +2,9 @@ package scan
 
 import (
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 )
 
 func ScanText(file, content string, rules []CompiledRule) []Finding {
@@ -39,6 +41,34 @@ func ScanFiles(files []string, rules []CompiledRule) ([]Finding, error) {
 	return all, nil
 }
 
+func loadIgnorePatterns() []string {
+	data, err := os.ReadFile(".tripwireignore")
+	if err != nil {
+		return nil
+	}
+	var patterns []string
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "#") {
+			patterns = append(patterns, filepath.ToSlash(line))
+		}
+	}
+	return patterns
+}
+
+func isIgnored(file string, patterns []string) bool {
+	slash := filepath.ToSlash(file)
+	for _, p := range patterns {
+		if ok, _ := filepath.Match(p, slash); ok {
+			return true
+		}
+		if strings.HasPrefix(slash, strings.TrimSuffix(p, "/")+"/") || slash == p {
+			return true
+		}
+	}
+	return false
+}
+
 func ScanPaths(paths []string, rulesDir string) ([]Finding, []CompiledRule, error) {
 	rules, err := LoadRules(rulesDir)
 	if err != nil {
@@ -48,6 +78,13 @@ func ScanPaths(paths []string, rulesDir string) ([]Finding, []CompiledRule, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	findings, err := ScanFiles(files, rules)
+	ignores := loadIgnorePatterns()
+	var filtered []string
+	for _, f := range files {
+		if !isIgnored(f, ignores) {
+			filtered = append(filtered, f)
+		}
+	}
+	findings, err := ScanFiles(filtered, rules)
 	return findings, rules, err
 }
