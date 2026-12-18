@@ -42,9 +42,9 @@ runs:
       shell: bash
       run: |
         set +e
-        tripwire scan "${{ inputs.path }}" --format sarif --fail-on "${{ inputs.fail-on }}" > tripwire.sarif
+        tripwire scan --format sarif --fail-on "${{ inputs.fail-on }}" "${{ inputs.path }}" > tripwire.sarif
         SCAN_EXIT=$?
-        tripwire scan "${{ inputs.path }}" --format json --fail-on "${{ inputs.fail-on }}" > tripwire.json
+        tripwire scan --format json --fail-on "${{ inputs.fail-on }}" "${{ inputs.path }}" > tripwire.json
         echo "exit_code=$SCAN_EXIT" >> "$GITHUB_OUTPUT"
         exit 0
 
