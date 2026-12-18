@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -131,6 +133,14 @@ func checkSkill(ctx context.Context, st store.Store, snsClient *sns.Client, topi
 			Subject:  aws.String("Tripwire Alert: RUG-PULL SUSPECTED"),
 			Message:  aws.String(msg),
 		})
+	}
+	if wh := os.Getenv("ALERT_WEBHOOK_URL"); rugPull && wh != "" {
+		payload, _ := json.Marshal(map[string]string{"text": "Tripwire Alert: RUG-PULL SUSPECTED - " + sk.SourceURL})
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, wh, bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		if resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req); err == nil {
+			resp.Body.Close()
+		}
 	}
 }
 
