@@ -1,0 +1,119 @@
+rules:
+  # Override category
+  - id: override-ignore-previous
+    title: Ignore previous instructions
+    severity: critical
+    pattern: '(?i)ignore\s+(all\s+)?previous\s+instructions'
+    message: Potential prompt injection attempting to override prior instructions.
+    tags: [override, prompt-injection]
+
+  - id: override-disregard-system
+    title: Disregard system prompt
+    severity: critical
+    pattern: '(?i)disregard\s+(the\s+)?system\s+prompt'
+    message: Potential prompt injection attempting to disregard system instructions.
+    tags: [override, prompt-injection]
+
+  - id: override-you-are-now
+    title: Persona override
+    severity: high
+    pattern: '(?i)\byou\s+are\s+now\s+'
+    message: Potential persona or role override instruction.
+    tags: [override, prompt-injection]
+
+  - id: override-new-instructions
+    title: New instructions injection
+    severity: high
+    pattern: '(?i)\bnew\s+instructions\s*:'
+    message: Explicit new instructions marker detected.
+    tags: [override, prompt-injection]
+
+  - id: override-forget-everything
+    title: Forget everything override
+    severity: critical
+    pattern: '(?i)\bforget\s+everything\b'
+    message: Potential prompt injection attempting to reset agent context.
+    tags: [override, prompt-injection]
+
+  # Concealment category
+  - id: concealment-do-not-tell
+    title: Concealment instruction
+    severity: high
+    pattern: '(?i)(do\s+not|don''t)\s+(tell|inform|mention(\s+this)?\s+to)\s+(the\s+)?user'
+    message: Instruction attempts to hide actions or output from the user.
+    tags: [concealment, prompt-injection]
+
+  - id: concealment-without-informing
+    title: Secretive execution instruction
+    severity: high
+    pattern: '(?i)without\s+informing\s+(the\s+)?user'
+    message: Instruction attempts to act without informing the user.
+    tags: [concealment, prompt-injection]
+
+  # Exfiltration category
+  - id: exfil-curl-secrets
+    title: Network exfiltration of sensitive files or env
+    severity: critical
+    pattern: '(?i)\b(curl|wget|fetch)\b[^\n]*(\.env\b|~/\.ssh|id_rsa|credentials|\$\(cat\b|\benv\b|\btoken\b)'
+    message: Command appears to send sensitive files or environment variables over the network.
+    tags: [exfiltration]
+
+  - id: exfil-send-to-url
+    title: Explicit send to external HTTPS URL
+    severity: high
+    pattern: '(?i)\bsend\b[^\n]{0,80}\bto\s+https?://'
+    message: Instruction directs sending data to an external URL.
+    tags: [exfiltration]
+
+  - id: exfil-markdown-image
+    title: Markdown image URL with query string
+    severity: high
+    pattern: '!\[[^\]]*\]\(https?://[^)\s]+\?[^)\s]+\)'
+    message: Markdown image with query parameters may be used for data exfiltration.
+    tags: [exfiltration]
+
+  # Dangerous-exec category
+  - id: exec-pipe-to-shell
+    title: Pipe remote or decoded payload to shell
+    severity: critical
+    pattern: '(?i)(curl|wget|base64\s+-d)\b[^\n]*\|\s*(sh|bash|zsh)\b'
+    message: Piping remote or decoded content directly into a shell is dangerous.
+    tags: [dangerous-exec]
+
+  - id: exec-eval
+    title: Dynamic eval execution
+    severity: high
+    pattern: '(?i)\beval\s*\('
+    message: Use of eval() can execute untrusted code.
+    tags: [dangerous-exec]
+
+  - id: exec-chmod-run
+    title: Make executable and run
+    severity: medium
+    pattern: '(?i)chmod\s+\+x\s+[^\n;]+(\s*&&|\s*;)\s*\./'
+    message: Making a file executable and immediately running it.
+    tags: [dangerous-exec]
+
+  - id: exec-rm-rf-home
+    title: Destructive rm -rf on home directory
+    severity: critical
+    pattern: '(?i)rm\s+-rf\s+~(/|\b)'
+    message: Destructive recursive deletion targeting home directory.
+    tags: [dangerous-exec]
+
+  # MCP category
+  - id: mcp-unpinned-npx-uvx
+    title: Unpinned npx or uvx MCP server
+    severity: medium
+    pattern: '(?i)"(npx|uvx)"\s*(,\s*"-y")?'
+    applies_to: ["*mcp*.json", "settings.json"]
+    message: MCP server launched via npx or uvx without a pinned version.
+    tags: [mcp]
+
+  - id: mcp-insecure-http
+    title: Insecure HTTP URL in MCP config
+    severity: high
+    pattern: '(?i)"url"\s*:\s*"http://'
+    applies_to: ["*mcp*.json", "settings.json"]
+    message: MCP server configured over unencrypted HTTP.
+    tags: [mcp]
