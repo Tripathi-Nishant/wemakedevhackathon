@@ -42,7 +42,6 @@ Resources:
       CodeUri: .
       Handler: bootstrap
       Timeout: 10
-      ReservedConcurrentExecutions: 5
       Environment:
         Variables:
           BOOTSTRAP_TOKEN: !Ref BootstrapToken
@@ -77,7 +76,6 @@ Resources:
       CodeUri: .
       Handler: bootstrap
       Timeout: 60
-      ReservedConcurrentExecutions: 1
       Environment:
         Variables:
           SNS_TOPIC_ARN: !Ref AlertTopic
@@ -178,51 +176,6 @@ Resources:
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
 
-  DashboardOAC:
-    Type: AWS::CloudFront::OriginAccessControl
-    Properties:
-      OriginAccessControlConfig:
-        Name: !Sub ${AWS::StackName}-oac
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
-
-  DashboardDistribution:
-    Type: AWS::CloudFront::Distribution
-    Properties:
-      DistributionConfig:
-        Enabled: true
-        DefaultRootObject: index.html
-        Origins:
-          - Id: S3Origin
-            DomainName: !GetAtt DashboardBucket.RegionalDomainName
-            OriginAccessControlId: !Ref DashboardOAC
-            S3OriginConfig:
-              OriginAccessIdentity: ''
-        DefaultCacheBehavior:
-          TargetOriginId: S3Origin
-          ViewerProtocolPolicy: redirect-to-https
-          AllowedMethods: [GET, HEAD]
-          CachedMethods: [GET, HEAD]
-          ForwardedValues:
-            QueryString: false
-
-  DashboardBucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref DashboardBucket
-      PolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: cloudfront.amazonaws.com
-            Action: s3:GetObject
-            Resource: !Sub ${DashboardBucket.Arn}/*
-            Condition:
-              StringEquals:
-                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${DashboardDistribution}
-
   AlertTopic:
     Type: AWS::SNS::Topic
     Properties:
@@ -240,7 +193,5 @@ Resources:
 Outputs:
   ApiUrl:
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com
-  DashboardUrl:
-    Value: !Sub https://${DashboardDistribution.DomainName}
   DashboardBucketName:
     Value: !Ref DashboardBucket
