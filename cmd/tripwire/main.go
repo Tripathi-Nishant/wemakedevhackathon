@@ -80,6 +80,7 @@ func runScan(args []string) int {
 	failOn := fs.String("fail-on", "high", "minimum severity to fail: critical, high, medium, low, info")
 	rulesDir := fs.String("rules", "", "override rules directory")
 	staged := fs.Bool("staged", false, "scan only git staged files (for pre-commit hook)")
+	baseline := fs.String("baseline", "", "baseline JSON file of accepted finding fingerprints")
 	_ = fs.String("policy", "", "local policy file (used in later checkpoints)")
 
 	if err := fs.Parse(args); err != nil {
@@ -110,6 +111,21 @@ func runScan(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
 		return 2
+	}
+
+	if *baseline != "" {
+		if bData, err := os.ReadFile(*baseline); err == nil {
+			var accepted map[string]bool
+			if json.Unmarshal(bData, &accepted) == nil {
+				var filtered []scan.Finding
+				for _, f := range findings {
+					if !accepted[lock.FindingFingerprint(f)] {
+						filtered = append(filtered, f)
+					}
+				}
+				findings = filtered
+			}
+		}
 	}
 
 	switch strings.ToLower(*format) {
