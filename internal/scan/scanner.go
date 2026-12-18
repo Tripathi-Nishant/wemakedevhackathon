@@ -3,9 +3,32 @@ package scan
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
+
+var reInlineIgnore = regexp.MustCompile(`tripwire:ignore\s+([a-zA-Z0-9_-]+)\s+reason="[^"]+"\s+expires="(\d{4}-\d{2}-\d{2})"`)
+
+func isSuppressed(content string, line int, ruleID string) bool {
+	lines := strings.Split(content, "\n")
+	if line < 1 || line > len(lines) {
+		return false
+	}
+	check := lines[line-1]
+	if line > 1 {
+		check += "\n" + lines[line-2]
+	}
+	for _, m := range reInlineIgnore.FindAllStringSubmatch(check, -1) {
+		if m[1] == ruleID {
+			if exp, err := time.Parse("2006-01-02", m[2]); err == nil && time.Now().Before(exp) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func ScanText(file, content string, rules []CompiledRule) []Finding {
 	var findings []Finding
@@ -13,6 +36,14 @@ func ScanText(file, content string, rules []CompiledRule) []Finding {
 	findings = append(findings, detectHiddenMarkup(file, content)...)
 	findings = append(findings, detectEncodedPayloads(file, content, rules)...)
 	findings = append(findings, matchRules(file, content, rules)...)
+
+	var active []Finding
+	for _, f := range findings {
+		if !isSuppressed(content, f.Line, f.RuleID) {
+			active = append(active, f)
+		}
+	}
+	findings = active
 
 	sort.Slice(findings, func(i, j int) bool {
 		if findings[i].File != findings[j].File {
