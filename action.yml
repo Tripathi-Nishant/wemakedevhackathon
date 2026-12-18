@@ -1,0 +1,118 @@
+name: "Tripwire Agent File Scanner"
+description: "Scan agent files (AGENTS.md, CLAUDE.md, SKILL.md, MCP configs) for hidden instructions and rug pulls."
+inputs:
+  path:
+    description: "Path to scan"
+    required: false
+    default: "."
+  fail-on:
+    description: "Minimum severity to fail (critical, high, medium, low, info)"
+    required: false
+    default: "high"
+  comment:
+    description: "Post or update a PR comment with findings"
+    required: false
+    default: "true"
+  api-url:
+    description: "Optional Tripwire API URL"
+    required: false
+    default: ""
+  org-key:
+    description: "Optional Tripwire org API key"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Go (fallback build)
+      uses: actions/setup-go@v5
+      with:
+        go-version: "1.22"
+
+    - name: Install or build tripwire
+      shell: bash
+      run: |
+        if ! command -v tripwire >/dev/null 2>&1; then
+          go build -C "${{ github.action_path }}" -o /usr/local/bin/tripwire ./cmd/tripwire
+        fi
+
+    - name: Run Tripwire SARIF scan
+      id: scan
+      shell: bash
+      run: |
+        set +e
+        tripwire scan "${{ inputs.path }}" --format sarif --fail-on "${{ inputs.fail-on }}" > tripwire.sarif
+        SCAN_EXIT=$?
+        tripwire scan "${{ inputs.path }}" --format json --fail-on "${{ inputs.fail-on }}" > tripwire.json
+        echo "exit_code=$SCAN_EXIT" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: always()
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: tripwire.sarif
+
+    - name: Verify lockfile if present
+      id: verify
+      shell: bash
+      run: |
+        if [ -f "tripwire.lock.json" ] || [ -f "skillwatch.lock.json" ]; then
+          tripwire verify
+        else
+          echo "No lockfile found, skipping verify."
+        fi
+
+    - name: Post or update PR comment
+      if: ${{ inputs.comment == 'true' && github.event_name == 'pull_request' }}
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const marker = '<!-- tripwire-scan-comment -->';
+          const data = JSON.parse(fs.readFileSync('tripwire.json', 'utf8'));
+          const findings = data.findings || [];
+          const sha = context.payload.pull_request.head.sha;
+          const repoUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/blob/${sha}`;
+
+          let body = `${marker}\n### Tripwire Scan Results\n\n`;
+          if (findings.length === 0) {
+            body += 'No findings detected.\n';
+          } else {
+            body += '| Severity | Rule | Location | Message |\n|---|---|---|---|\n';
+            for (const f of findings) {
+              const link = `[${f.file}:${f.line}](${repoUrl}/${f.file}#L${f.line})`;
+              body += `| **${f.severity.toUpperCase()}** | \`${f.ruleId}\` | ${link} | ${f.message} |\n`;
+            }
+          }
+
+          const { data: comments } = await github.rest.issues.listComments({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            issue_number: context.issue.number,
+          });
+          const existing = comments.find(c => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: existing.id,
+              body,
+            });
+          } else {
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+          }
+
+    - name: Fail if findings exceed threshold
+      shell: bash
+      run: |
+        if [ "${{ steps.scan.outputs.exit_code }}" != "0" ]; then
+          echo "Tripwire found issues at or above ${{ inputs.fail-on }}."
+          exit 1
+        fi
