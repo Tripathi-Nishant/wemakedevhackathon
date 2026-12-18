@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -73,6 +74,7 @@ func runScan(args []string) int {
 	format := fs.String("format", "text", "output format: text, json, sarif")
 	failOn := fs.String("fail-on", "high", "minimum severity to fail: critical, high, medium, low, info")
 	rulesDir := fs.String("rules", "", "override rules directory")
+	staged := fs.Bool("staged", false, "scan only git staged files (for pre-commit hook)")
 	_ = fs.String("policy", "", "local policy file (used in later checkpoints)")
 
 	if err := fs.Parse(args); err != nil {
@@ -80,7 +82,22 @@ func runScan(args []string) int {
 	}
 
 	paths := fs.Args()
-	if len(paths) == 0 {
+	if *staged {
+		out, err := exec.Command("git", "diff", "--cached", "--name-only", "--diff-filter=ACM").Output()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "git staged error: %v\n", err)
+			return 2
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			if strings.TrimSpace(line) != "" {
+				paths = append(paths, strings.TrimSpace(line))
+			}
+		}
+		if len(paths) == 0 {
+			fmt.Println("No staged files to scan.")
+			return 0
+		}
+	} else if len(paths) == 0 {
 		paths = []string{"."}
 	}
 
