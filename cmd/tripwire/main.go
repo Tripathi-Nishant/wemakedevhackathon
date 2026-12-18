@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/fetch"
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/lock"
@@ -35,6 +39,10 @@ func main() {
 		code = runVerify(args)
 	case "diff":
 		code = runDiff(args)
+	case "login":
+		code = runLogin(args)
+	case "watch":
+		code = runWatch(args)
 	case "-h", "--help", "help":
 		usage()
 		code = 0
@@ -336,5 +344,89 @@ func runDiff(args []string) int {
 	if res.Drifted || res.RugPullSuspected {
 		return 1
 	}
+	return 0
+}
+
+type cliConfig struct {
+	APIURL string `json:"apiUrl"`
+	OrgID  string `json:"orgId"`
+	APIKey string `json:"apiKey"`
+}
+
+func configPath() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".tripwire", "config.json")
+}
+
+func loadCLIConfig() (*cliConfig, error) {
+	data, err := os.ReadFile(configPath())
+	if err != nil {
+		return nil, err
+	}
+	var c cliConfig
+	if err := json.Unmarshal(data, &c); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func runLogin(args []string) int {
+	fs := flag.NewFlagSet("login", flag.ContinueOnError)
+	apiURL := fs.String("api", "", "API Gateway URL")
+	orgID := fs.String("org", "", "Organization ID")
+	key := fs.String("key", "", "API Key")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *apiURL == "" || *orgID == "" || *key == "" {
+		fmt.Fprintln(os.Stderr, "usage: tripwire login --api <url> --org <id> --key <key>")
+		return 2
+	}
+	p := configPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		fmt.Fprintf(os.Stderr, "mkdir error: %v\n", err)
+		return 2
+	}
+	b, _ := json.MarshalIndent(cliConfig{
+		APIURL: strings.TrimRight(*apiURL, "/"),
+		OrgID:  *orgID,
+		APIKey: *key,
+	}, "", "  ")
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		fmt.Fprintf(os.Stderr, "write config error: %v\n", err)
+		return 2
+	}
+	fmt.Printf("Saved credentials to %s\n", p)
+	return 0
+}
+
+func runWatch(args []string) int {
+	if len(args) < 2 || args[0] != "add" {
+		fmt.Fprintln(os.Stderr, "usage: tripwire watch add <url>")
+		return 2
+	}
+	cfg, err := loadCLIConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "not logged in (run tripwire login): %v\n", err)
+		return 2
+	}
+	body, _ := json.Marshal(map[string]string{"sourceUrl": args[1]})
+	req, _ := http.NewRequest(http.MethodPost, cfg.APIURL+"/v1/skills", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-api-key", cfg.APIKey)
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "request error: %v\n", err)
+		return 2
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		fmt.Fprintf(os.Stderr, "API error (%d): %s\n", resp.StatusCode, string(respBody))
+		return 2
+	}
+	fmt.Println(string(respBody))
 	return 0
 }
