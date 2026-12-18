@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/fetch"
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/hook"
@@ -47,6 +48,10 @@ func main() {
 		code = runWatch(args)
 	case "hook":
 		code = runHook(args)
+	case "fix":
+		code = runFix(args)
+	case "score":
+		code = runScore(args)
 	case "-h", "--help", "help":
 		usage()
 		code = 0
@@ -506,4 +511,77 @@ func runHook(args []string) int {
 		fmt.Fprintf(os.Stderr, "unknown hook event: %s\n", args[0])
 		return 2
 	}
+}
+
+func stripInvisible(s string) (string, int) {
+	var b strings.Builder
+	removed := 0
+	for _, r := range s {
+		if (r >= 0x200B && r <= 0x200D) || r == 0x2060 || r == 0xFEFF ||
+			(r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) ||
+			(r >= 0xE0000 && r <= 0xE007F) || unicode.Is(unicode.Cf, r) {
+			removed++
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String(), removed
+}
+
+func runFix(args []string) int {
+	fs := flag.NewFlagSet("fix", flag.ContinueOnError)
+	apply := fs.Bool("apply", false, "write cleaned content back to disk")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: tripwire fix [--apply] <file...>")
+		return 2
+	}
+	for _, p := range fs.Args() {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "read %s: %v\n", p, err)
+			return 2
+		}
+		cleaned, removed := stripInvisible(string(data))
+		if removed == 0 {
+			fmt.Printf("%s: clean (0 invisible/bidi chars)\n", p)
+			continue
+		}
+		fmt.Printf("%s: %d invisible/bidi chars stripped\n", p, removed)
+		if *apply {
+			if err := os.WriteFile(p, []byte(cleaned), 0o644); err != nil {
+				fmt.Fprintf(os.Stderr, "write %s: %v\n", p, err)
+				return 2
+			}
+			fmt.Printf("%s: updated\n", p)
+		}
+	}
+	return 0
+}
+
+func runScore(args []string) int {
+	paths := args
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	findings, _, err := scan.ScanPaths(paths, "")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
+		return 2
+	}
+	sum := scan.Summarize(findings)
+	secs := 600 - sum.Critical*180 - sum.High*90 - sum.Medium*30 - sum.Low*10
+	if secs < 15 {
+		secs = 15
+	}
+	fmt.Printf("TRIPWIRE RISK SCORE CARD\n")
+	fmt.Printf("========================\n")
+	fmt.Printf("Doomsday Clock : %d:%02d to midnight\n", secs/60, secs%60)
+	fmt.Printf("Critical       : %d\n", sum.Critical)
+	fmt.Printf("High           : %d\n", sum.High)
+	fmt.Printf("Medium         : %d\n", sum.Medium)
+	fmt.Printf("Low            : %d\n", sum.Low)
+	return 0
 }
