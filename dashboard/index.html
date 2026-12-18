@@ -23,7 +23,17 @@
   </style>
 </head>
 <body>
-  <h1>Tripwire</h1>
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      <h1 style="margin:0;">Tripwire</h1>
+      <small>Deterministic agent-file scanner &amp; rug-pull detector</small>
+    </div>
+    <div id="doomsday" style="text-align:right;">
+      <div style="font-size:12px;color:#94a3b8;">DOOMSDAY CLOCK</div>
+      <div id="clockVal" style="font-size:28px;font-weight:800;color:#4ade80;">10:00</div>
+      <div style="font-size:12px;color:#94a3b8;">minutes to midnight</div>
+    </div>
+  </div>
   <div class="card">
     <label>API URL: <input id="apiUrl" size="40" placeholder="https://xxxx.execute-api.ap-south-1.amazonaws.com" /></label>
     <label>Org Key: <input id="apiKey" type="password" size="36" placeholder="x-api-key" /></label>
@@ -35,6 +45,7 @@
     <button class="tab-btn active" data-tab="skills">Skills</button>
     <button class="tab-btn" data-tab="events">Events</button>
     <button class="tab-btn" data-tab="policy">Policy</button>
+    <button class="tab-btn" data-tab="xray">X-Ray</button>
   </div>
 
   <div id="tab-skills" class="card">
@@ -72,6 +83,14 @@
     <textarea id="policyText"></textarea><br /><br />
     <button id="savePolicy">Save Policy</button>
     <span id="policyStatus"></span>
+  </div>
+
+  <div id="tab-xray" class="card hidden">
+    <p>Paste any agent file below to highlight invisible Unicode, decode tag-character smuggling, and decode base64/hex payloads.</p>
+    <textarea id="xrayInput" placeholder="Paste AGENTS.md, SKILL.md, or tool output here..."></textarea><br /><br />
+    <button id="xrayBtn">Inspect X-Ray</button>
+    <pre id="xrayOutput" style="background:#0f172a;padding:12px;border-radius:4px;white-space:pre-wrap;margin-top:12px;"></pre>
+    <div id="xrayDecoded" style="margin-top:8px;color:#f87171;font-family:monospace;"></div>
   </div>
 
   <script src="app.js"></script>

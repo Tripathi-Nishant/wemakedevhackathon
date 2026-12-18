@@ -18,7 +18,7 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    ['skills', 'events', 'policy'].forEach((t) => {
+    ['skills', 'events', 'policy', 'xray'].forEach((t) => {
       $('tab-' + t).classList.toggle('hidden', btn.dataset.tab !== t);
     });
   });
@@ -78,3 +78,51 @@ $('savePolicy').addEventListener('click', async () => {
 
 $('refreshSkills').addEventListener('click', loadSkills);
 $('refreshEvents').addEventListener('click', loadEvents);
+
+function updateDoomsdayClock(events) {
+  let seconds = 600; // 10:00 to midnight
+  (events || []).forEach((e) => {
+    if (e.type === 'rug_pull') seconds -= 180;
+    else if (e.type === 'runtime_block') seconds -= 90;
+    else if (e.type === 'drift') seconds -= 45;
+  });
+  if (seconds < 15) seconds = 15;
+  const m = Math.floor(seconds / 60);
+  const s = String(seconds % 60).padStart(2, '0');
+  const el = $('clockVal');
+  el.textContent = `${m}:${s}`;
+  el.style.color = seconds <= 180 ? '#f87171' : seconds <= 360 ? '#facc15' : '#4ade80';
+}
+
+const origLoadEvents = loadEvents;
+loadEvents = async function () {
+  await origLoadEvents();
+  const rows = $('eventsBody').querySelectorAll('tr');
+  const evs = Array.from(rows).map((r) => ({ type: r.children[1].textContent }));
+  updateDoomsdayClock(evs);
+};
+
+$('xrayBtn').addEventListener('click', () => {
+  const raw = $('xrayInput').value;
+  let visible = '';
+  let tagDecoded = '';
+  for (const ch of raw) {
+    const cp = ch.codePointAt(0);
+    if (cp >= 0xE0000 && cp <= 0xE007F) {
+      tagDecoded += String.fromCodePoint(cp - 0xE0000);
+      visible += `[U+${cp.toString(16).toUpperCase()}]`;
+    } else if ((cp >= 0x200B && cp <= 0x200D) || cp === 0x2060 || cp === 0xFEFF || (cp >= 0x202A && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069)) {
+      visible += `[U+${cp.toString(16).toUpperCase()}]`;
+    } else {
+      visible += ch;
+    }
+  }
+  $('xrayOutput').textContent = visible;
+  const msgs = [];
+  if (tagDecoded) msgs.push('Decoded Unicode Tag Smuggling: ' + tagDecoded);
+  const b64Matches = raw.match(/[A-Za-z0-9+/]{40,}={0,2}/g) || [];
+  b64Matches.forEach((m) => {
+    try { msgs.push('Decoded Base64: ' + atob(m)); } catch (_) {}
+  });
+  $('xrayDecoded').textContent = msgs.join(' | ');
+});
