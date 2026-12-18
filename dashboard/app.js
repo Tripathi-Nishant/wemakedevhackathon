@@ -126,3 +126,28 @@ $('xrayBtn').addEventListener('click', () => {
   });
   $('xrayDecoded').textContent = msgs.join(' | ');
 });
+
+function downloadFile(name, content, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name;
+  a.click();
+}
+
+function currentEvents() {
+  return Array.from($('eventsBody').querySelectorAll('tr')).map((r) => ({
+    id: r.children[0].textContent,
+    type: r.children[1].textContent,
+    severity: r.children[2].textContent,
+    details: r.children[3].textContent,
+  }));
+}
+
+$('exportJson').addEventListener('click', () => {
+  downloadFile('tripwire-events.json', JSON.stringify(currentEvents(), null, 2), 'application/json');
+});
+
+$('exportCsv').addEventListener('click', () => {
+  const rows = [['id', 'type', 'severity', 'details'], ...currentEvents().map((e) => [e.id, e.type, e.severity, JSON.stringify(e.details)])];
+  downloadFile('tripwire-events.csv', rows.map((r) => r.join(',')).join('\n'), 'text/csv');
+});
