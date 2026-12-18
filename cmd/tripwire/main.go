@@ -525,6 +525,16 @@ func runHook(args []string) int {
 		fmt.Println("MCP snapshot saved.")
 		return 0
 
+	case "install-precommit":
+		hookPath := filepath.Join(".git", "hooks", "pre-commit")
+		script := "#!/bin/sh\ntripwire scan --staged\n"
+		if err := os.WriteFile(hookPath, []byte(script), 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "write %s: %v\n", hookPath, err)
+			return 2
+		}
+		fmt.Printf("Installed pre-commit hook at %s\n", hookPath)
+		return 0
+
 	default:
 		fmt.Fprintf(os.Stderr, "unknown hook event: %s\n", args[0])
 		return 2
