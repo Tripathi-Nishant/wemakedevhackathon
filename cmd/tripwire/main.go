@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/fetch"
+	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/hook"
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/lock"
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/sarif"
 	"github.com/Tripathi-Nishant/wemakedevhackathon/internal/scan"
@@ -43,6 +44,8 @@ func main() {
 		code = runLogin(args)
 	case "watch":
 		code = runWatch(args)
+	case "hook":
+		code = runHook(args)
 	case "-h", "--help", "help":
 		usage()
 		code = 0
@@ -429,4 +432,61 @@ func runWatch(args []string) int {
 	}
 	fmt.Println(string(respBody))
 	return 0
+}
+
+func runHook(args []string) int {
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "usage: tripwire hook <session-start|post-tool-use|mcp-snapshot>")
+		return 2
+	}
+	var apiURL, apiKey string
+	if cfg, err := loadCLIConfig(); err == nil {
+		apiURL = cfg.APIURL
+		apiKey = cfg.APIKey
+	}
+
+	switch args[0] {
+	case "session-start":
+		code := runVerify(nil)
+		if code != 0 {
+			hook.SendAuditEvent(apiURL, apiKey, "drift", "high", "session-start verify detected drift or rug-pull")
+		}
+		return code
+
+	case "post-tool-use":
+		dec, blocked, err := hook.HandlePostToolUse(os.Stdin, apiURL, apiKey)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "hook error: %v\n", err)
+			return 2
+		}
+		if blocked {
+			b, _ := json.Marshal(dec)
+			fmt.Println(string(b))
+			return 1
+		}
+		return 0
+
+	case "mcp-snapshot":
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "usage: tripwire hook mcp-snapshot <command> [args...]")
+			return 2
+		}
+		warnings, err := hook.SnapshotMCP(args[1], args[2:], lock.DefaultLockfile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mcp-snapshot error: %v\n", err)
+			return 2
+		}
+		for _, w := range warnings {
+			fmt.Println(w)
+		}
+		if len(warnings) > 0 {
+			return 1
+		}
+		fmt.Println("MCP snapshot saved.")
+		return 0
+
+	default:
+		fmt.Fprintf(os.Stderr, "unknown hook event: %s\n", args[0])
+		return 2
+	}
 }
