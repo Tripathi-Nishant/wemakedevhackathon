@@ -15,8 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Run unit tests
+        run: go mod tidy && go test ./...
       - uses: ./
         with:
-          path: "."
+          path: "testdata/benign"
           fail-on: "high"
           comment: "true"

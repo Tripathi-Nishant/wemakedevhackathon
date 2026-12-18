@@ -34,7 +34,7 @@ runs:
       shell: bash
       run: |
         if ! command -v tripwire >/dev/null 2>&1; then
-          go build -C "${{ github.action_path }}" -o /usr/local/bin/tripwire ./cmd/tripwire
+          go build -mod=mod -C "${{ github.action_path }}" -o /usr/local/bin/tripwire ./cmd/tripwire
         fi
 
     - name: Run Tripwire SARIF scan
